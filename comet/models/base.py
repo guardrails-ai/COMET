@@ -21,6 +21,7 @@ CometModel
 import abc
 import logging
 import os
+import sys
 import warnings
 from typing import Dict, List, Optional, Tuple, Union
 
@@ -88,6 +89,7 @@ class CometModel(ptl.LightningModule, metaclass=abc.ABCMeta):
             Validation results are averaged across validation set. Defaults to None.
         load_pretrained_weights (Bool): If set to False it avoids loading the weights
             of the pretrained model (e.g. XLM-R) before it loads the COMET checkpoint
+        local_files_only (bool): Whether or not to only look at local files.
     """
 
     def __init__(
@@ -108,15 +110,16 @@ class CometModel(ptl.LightningModule, metaclass=abc.ABCMeta):
         loss: str = "mse",
         dropout: float = 0.1,
         batch_size: int = 4,
-        train_data: Optional[List[str]] = None,
-        validation_data: Optional[List[str]] = None,
+        train_data: List[str] = [],
+        validation_data: List[str] = [],
         class_identifier: Optional[str] = None,
         load_pretrained_weights: bool = True,
+        local_files_only: bool = False,
     ) -> None:
         super().__init__()
         self.save_hyperparameters()
         self.encoder = str2encoder[self.hparams.encoder_model].from_pretrained(
-            self.hparams.pretrained_model, load_pretrained_weights
+            self.hparams.pretrained_model, load_pretrained_weights, local_files_only
         )
 
         self.epoch_nr = 0
@@ -142,6 +145,8 @@ class CometModel(ptl.LightningModule, metaclass=abc.ABCMeta):
         self.nr_frozen_epochs = self.hparams.nr_frozen_epochs
         self.mc_dropout = False  # Flag used to control usage of MC Dropout
         self.caching = False  # Flag used to control Embedding Caching
+        self.use_context = False
+        self.pool = pool
 
         # If not defined here, metrics will not live in the same device as our model.
         self.init_metrics()
@@ -153,6 +158,11 @@ class CometModel(ptl.LightningModule, metaclass=abc.ABCMeta):
             value (int): number of runs per sample.
         """
         self.mc_dropout = value
+
+    def enable_context(self):
+        """Function that extends COMET to use preceding context as described in
+        https://statmt.org/wmt22/pdf/2022.wmt-1.6.pdf."""
+        logger.warning("Context should only be enabled for RegressionMetric with Average Pooling.")
 
     @abc.abstractmethod
     def read_training_data(self) -> List[dict]:
@@ -342,6 +352,8 @@ class CometModel(ptl.LightningModule, metaclass=abc.ABCMeta):
                 embeddings,
                 attention_mask,
                 self.encoder.tokenizer.pad_token_id,
+                self.encoder.tokenizer.sep_token_id, 
+                self.use_context,
             )
 
         elif self.hparams.pool == "cls":
@@ -592,9 +604,16 @@ class CometModel(ptl.LightningModule, metaclass=abc.ABCMeta):
                 sort_ids = np.argsort([len(sample["ref"]) for sample in samples])
             sampler = OrderedSampler(sort_ids)
 
+        # On Windows, only num_workers=0 is supported.
+        is_windows = os.name == "nt"
         if num_workers is None:
             # Guideline for workers that typically works well.
-            num_workers = 2 * gpus
+            num_workers = 0 if is_windows else 2 * gpus
+        elif is_windows and num_workers != 0:
+            logger.warning(
+                "Due to limits of multiprocessing on Windows, it is likely that setting num_workers > 0 will result"
+                " in scores of 0. It is therefore recommended to set num_workers=0 or leave it to None (default)."
+            )
 
         self.eval()
         dataloader = DataLoader(
@@ -603,6 +622,7 @@ class CometModel(ptl.LightningModule, metaclass=abc.ABCMeta):
             sampler=sampler,
             collate_fn=self.prepare_for_inference,
             num_workers=num_workers,
+            multiprocessing_context="fork" if torch.backends.mps.is_available() else None,
         )
         if gpus > 1:
             pred_writer = CustomWriter()
@@ -651,7 +671,7 @@ class CometModel(ptl.LightningModule, metaclass=abc.ABCMeta):
 
         scores = torch.cat([pred["scores"] for pred in predictions], dim=0).tolist()
         if "metadata" in predictions[0]:
-            metadata = flatten_metadata([pred.metadata for pred in predictions])
+            metadata = flatten_metadata([pred["metadata"] for pred in predictions])
         else:
             metadata = []
 

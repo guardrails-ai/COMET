@@ -32,21 +32,17 @@ import json
 import logging
 import warnings
 
+import torch
 from jsonargparse import ActionConfigFile, ArgumentParser, namespace_to_dict
 from pytorch_lightning import seed_everything
-from pytorch_lightning.callbacks import (
-    EarlyStopping,
-    LearningRateMonitor,
-    ModelCheckpoint,
-)
+from pytorch_lightning.callbacks import (EarlyStopping, LearningRateMonitor,
+                                         ModelCheckpoint)
 from pytorch_lightning.trainer.trainer import Trainer
 
-from comet.models import (
-    RankingMetric,
-    ReferencelessRegression,
-    RegressionMetric,
-    UnifiedMetric,
-)
+from comet.models import (RankingMetric, ReferencelessRegression,
+                          RegressionMetric, UnifiedMetric)
+
+torch.set_float32_matmul_precision('high')
 
 logger = logging.getLogger(__name__)
 
@@ -146,7 +142,7 @@ def initialize_model(configs):
         )
         if configs.load_from_checkpoint is not None:
             logger.info(f"Loading weights from {configs.load_from_checkpoint}.")
-            model = ReferencelessRegression.load_from_checkpoint(
+            model = RankingMetric.load_from_checkpoint(
                 checkpoint_path=configs.load_from_checkpoint,
                 strict=configs.strict_load,
                 **namespace_to_dict(configs.ranking_metric.init_args),

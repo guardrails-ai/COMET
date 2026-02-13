@@ -57,8 +57,8 @@ class XCOMETMetric(UnifiedMetric):
         loss: str = "mse",
         dropout: float = 0.1,
         batch_size: int = 4,
-        train_data: Optional[List[str]] = None,
-        validation_data: Optional[List[str]] = None,
+        train_data: List[str] = [],
+        validation_data: List[str] = [],
         hidden_sizes: List[int] = [2560, 1280],
         activations: str = "Tanh",
         final_activation: Optional[str] = None,
@@ -67,6 +67,7 @@ class XCOMETMetric(UnifiedMetric):
         loss_lambda: float = 0.055,
         cross_entropy_weights: Optional[List[float]] = [0.08, 0.486, 0.505, 0.533],
         load_pretrained_weights: bool = True,
+        local_files_only: bool = False,
     ) -> None:
         super(UnifiedMetric, self).__init__(
             nr_frozen_epochs=nr_frozen_epochs,
@@ -79,6 +80,8 @@ class XCOMETMetric(UnifiedMetric):
             encoder_model=encoder_model,
             pretrained_model=pretrained_model,
             layer=sent_layer,
+            layer_transformation=layer_transformation,
+            layer_norm=layer_norm,
             loss=loss,
             dropout=dropout,
             batch_size=batch_size,
@@ -86,6 +89,7 @@ class XCOMETMetric(UnifiedMetric):
             validation_data=validation_data,
             class_identifier="xcomet_metric",
             load_pretrained_weights=load_pretrained_weights,
+            local_files_only=local_files_only,
         )
         self.estimator = FeedForward(
             in_dim=self.encoder.output_units,

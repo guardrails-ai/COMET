@@ -30,6 +30,7 @@ optional arguments:
   --batch_size BATCH_SIZE
                         (type: int, default: 16)
   --gpus GPUS           (type: int, default: 1)
+  --enable-context      Enables contextual extension of COMET. (default: False)
   --quiet               Sets all loggers to ERROR level. (default: False)
   --only_system         Prints only the final system score. (default: False)
   --to_json TO_JSON     Exports results to a json file. (type: str, default: "")
@@ -53,13 +54,16 @@ import logging
 import os
 
 import numpy as np
+import torch
 from jsonargparse import ArgumentParser
 from jsonargparse.typing import Path_fr
 from pytorch_lightning import seed_everything
 from sacrebleu.utils import get_reference_files, get_source_file
 
 from comet import download_model, load_from_checkpoint
+from comet.models.utils import split_sequence_into_sublists
 
+torch.set_float32_matmul_precision('high')
 
 def score_command() -> None:
     parser = ArgumentParser(description="Command for scoring MT systems.")
@@ -71,6 +75,9 @@ def score_command() -> None:
     parser.add_argument("--gpus", type=int, default=1)
     parser.add_argument(
         "--quiet", action="store_true", help="Sets all loggers to ERROR level."
+    )
+    parser.add_argument(
+        "--enable-context", action="store_true", help="Enables contextual extension of COMET on inputs preprocessed with context information."
     )
     parser.add_argument(
         "--only_system", action="store_true", help="Prints only the final system score."
@@ -155,6 +162,10 @@ def score_command() -> None:
 
     model = load_from_checkpoint(model_path)
     model.eval()
+    model.half()
+    
+    if cfg.enable_context:
+        model.enable_context()
 
     if model.requires_references() and (cfg.references is None):
         parser.error(
@@ -208,7 +219,7 @@ def score_command() -> None:
             seg_scores = np.array_split(seg_scores, len(cfg.translations))
             sys_scores = [sum(split) / len(split) for split in seg_scores]
             data = np.array_split(data, len(cfg.translations))
-            errors = np.array_split(outputs.metadata.errors, len(cfg.translations))
+            errors = split_sequence_into_sublists(errors, len(cfg.translations))
         else:
             sys_scores = [
                 outputs.system_score,
@@ -249,7 +260,7 @@ def score_command() -> None:
     for i in range(len(data[files[0]])):  # loop over (src, ref)
         for j in range(len(files)):  # loop of system
             data[files[j]][i]["COMET"] = seg_scores[j][i]
-            if errors:
+            if errors and errors[j] and errors[j][i]:
                 data[files[j]][i]["errors"] = errors[j][i]
                 
             if not cfg.only_system:

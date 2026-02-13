@@ -65,6 +65,7 @@ class ReferencelessRegression(RegressionMetric):
         hidden_sizes (List[int]): Hidden sizes for the Feed Forward regression.
         activations (str): Feed Forward activation function.
         final_activation (str): Feed Forward final activation.
+        local_files_only (bool): Whether or not to only look at local files.
     """
 
     def __init__(
@@ -85,12 +86,13 @@ class ReferencelessRegression(RegressionMetric):
         loss: str = "mse",
         dropout: float = 0.1,
         batch_size: int = 4,
-        train_data: Optional[List[str]] = None,
-        validation_data: Optional[List[str]] = None,
+        train_data: List[str] = [],
+        validation_data: List[str] = [],
         hidden_sizes: List[int] = [2048, 1024],
         activations: str = "Tanh",
         final_activation: Optional[str] = None,
-        load_pretrained_weights: bool = True
+        load_pretrained_weights: bool = True,
+        local_files_only: bool = False,
     ) -> None:
         super(RegressionMetric, self).__init__(
             nr_frozen_epochs=nr_frozen_epochs,
@@ -112,7 +114,8 @@ class ReferencelessRegression(RegressionMetric):
             train_data=train_data,
             validation_data=validation_data,
             class_identifier="referenceless_regression_metric",
-            load_pretrained_weights=load_pretrained_weights
+            load_pretrained_weights=load_pretrained_weights,
+            local_files_only=local_files_only,
         )
         self.save_hyperparameters()
         self.estimator = FeedForward(
@@ -126,6 +129,10 @@ class ReferencelessRegression(RegressionMetric):
 
     def requires_references(self) -> bool:
         return False
+    
+    def enable_context(self):
+        if self.pool == "avg":
+            self.use_context = True
 
     def prepare_sample(
         self, sample: List[Dict[str, Union[str, float]]], stage: str = "train"

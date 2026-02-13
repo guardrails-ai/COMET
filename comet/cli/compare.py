@@ -63,6 +63,7 @@ from itertools import combinations
 from typing import Dict, Generator, List, Tuple, Union
 
 import numpy as np
+import torch
 from jsonargparse import ArgumentParser, Namespace
 from jsonargparse.typing import Path_fr
 from pytorch_lightning import seed_everything
@@ -71,6 +72,8 @@ from scipy import stats
 from tabulate import tabulate
 
 from comet import download_model, load_from_checkpoint
+
+torch.set_float32_matmul_precision('high')
 
 Statistical_test_info = Dict[str, Union[Path_fr, Dict[str, float]]]
 
@@ -247,6 +250,7 @@ def score(cfg: Namespace, systems: List[Dict[str, List[str]]]) -> np.ndarray:
     """
     model = load_from_checkpoint(cfg.model_path)
     model.eval()
+    model.half()
 
     if not cfg.disable_cache:
         model.set_embedding_cache()
@@ -426,12 +430,13 @@ def compare_command() -> None:
 
     model = load_from_checkpoint(cfg.model_path)
     model.eval()
+    model.half()
 
     if model.requires_references() and (cfg.references is None):
         parser.error(
             "{} requires -r/--references or -d/--sacrebleu_dataset.".format(cfg.model)
         )
-
+    references = cfg.references if cfg.references is not None else None
     if not cfg.disable_cache:
         model.set_embedding_cache()
 

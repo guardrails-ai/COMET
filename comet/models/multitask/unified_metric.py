@@ -89,6 +89,7 @@ class UnifiedMetric(CometModel):
             error_labels + weight for the default 'O' label. Defaults to None.
         load_pretrained_weights (Bool): If set to False it avoids loading the weights
             of the pretrained model (e.g. XLM-R) before it loads the COMET checkpoint
+        local_files_only (bool): Whether or not to only look at local files.
     """
 
     def __init__(
@@ -109,8 +110,8 @@ class UnifiedMetric(CometModel):
         loss: str = "mse",
         dropout: float = 0.1,
         batch_size: int = 4,
-        train_data: Optional[List[str]] = None,
-        validation_data: Optional[List[str]] = None,
+        train_data: List[str] = [],
+        validation_data: List[str] = [],
         hidden_sizes: List[int] = [3072, 1024],
         activations: str = "Tanh",
         final_activation: Optional[str] = None,
@@ -120,6 +121,7 @@ class UnifiedMetric(CometModel):
         error_labels: List[str] = ["minor", "major"],
         cross_entropy_weights: Optional[List[float]] = None,
         load_pretrained_weights: bool = True,
+        local_files_only: bool = False,
     ) -> None:
         super().__init__(
             nr_frozen_epochs=nr_frozen_epochs,
@@ -132,6 +134,8 @@ class UnifiedMetric(CometModel):
             encoder_model=encoder_model,
             pretrained_model=pretrained_model,
             layer=sent_layer,
+            layer_transformation=layer_transformation,
+            layer_norm=layer_norm,
             loss=loss,
             dropout=dropout,
             batch_size=batch_size,
@@ -139,6 +143,7 @@ class UnifiedMetric(CometModel):
             validation_data=validation_data,
             class_identifier="unified_metric",
             load_pretrained_weights=load_pretrained_weights,
+            local_files_only=local_files_only,
         )
         self.save_hyperparameters()
         self.estimator = FeedForward(
